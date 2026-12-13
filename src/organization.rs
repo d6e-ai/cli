@@ -77,8 +77,8 @@ struct NameRequest<'a> {
     name: &'a str,
 }
 
-pub(crate) fn organization_path(organization_id: &str, suffix: &str) -> Result<String, CliError> {
-    let groups: Vec<&str> = organization_id.split('-').collect();
+pub(crate) fn validate_uuid(value: &str, field: &str) -> Result<(), CliError> {
+    let groups: Vec<&str> = value.split('-').collect();
     let lengths: [usize; 5] = [8, 4, 4, 4, 12];
     let valid: bool = groups.len() == lengths.len()
         && groups
@@ -89,9 +89,14 @@ pub(crate) fn organization_path(organization_id: &str, suffix: &str) -> Result<S
             });
     if !valid {
         return Err(CliError::InvalidInput {
-            message: "organization_id must be a UUID".to_owned(),
+            message: format!("{field} must be a UUID"),
         });
     }
+    Ok(())
+}
+
+pub(crate) fn organization_path(organization_id: &str, suffix: &str) -> Result<String, CliError> {
+    validate_uuid(organization_id, "organization_id")?;
     Ok(format!("api/v1/organizations/{organization_id}{suffix}"))
 }
 
@@ -252,6 +257,13 @@ pub async fn run(
         OrganizationCommand::AuthClient(args) => {
             crate::auth_client::run(&client, args.command).await
         }
+        OrganizationCommand::ServiceKey(args) => {
+            crate::service_key::run_organization(&client, args.command).await
+        }
+        OrganizationCommand::Deployment(args) => {
+            crate::deployment::run(&client, args.command).await
+        }
+        OrganizationCommand::Billing(args) => crate::billing::run(&client, args.command).await,
     }
 }
 

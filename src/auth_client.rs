@@ -2,6 +2,7 @@ use secrecy::SecretString;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use url::Url;
+use zeroize::Zeroizing;
 
 use crate::cli::{AuthClientCommand, AuthClientStatus};
 use crate::client::{ApiClient, ApiResponse};
@@ -200,8 +201,10 @@ pub async fn run(client: &ApiClient, command: AuthClientCommand) -> Result<(), C
                 status: status.as_str(),
             };
             let sink: PreparedSecretOutput = PreparedSecretOutput::prepare(&secret_output)?;
-            let response: ApiResponse<AuthClientSecretResponse> = client.post(&path, &body).await?;
-            sink.emit(&response.value, response.request_id.as_deref())
+            let raw: ApiResponse<Zeroizing<Vec<u8>>> = client.post_raw(&path, &body).await?;
+            let (sink, parsed): (PreparedSecretOutput, AuthClientSecretResponse) =
+                sink.decode_secret_response(&raw.value)?;
+            sink.emit(&parsed, raw.request_id.as_deref())
         }
         AuthClientCommand::Update {
             organization_id,
@@ -242,9 +245,11 @@ pub async fn run(client: &ApiClient, command: AuthClientCommand) -> Result<(), C
             let mut path: String = auth_client_path(&organization_id, Some(&client_id))?;
             path.push_str("/secret");
             let sink: PreparedSecretOutput = PreparedSecretOutput::prepare(&secret_output)?;
-            let response: ApiResponse<AuthClientSecretResponse> =
-                client.post(&path, &EmptyRequest {}).await?;
-            sink.emit(&response.value, response.request_id.as_deref())
+            let raw: ApiResponse<Zeroizing<Vec<u8>>> =
+                client.post_raw(&path, &EmptyRequest {}).await?;
+            let (sink, parsed): (PreparedSecretOutput, AuthClientSecretResponse) =
+                sink.decode_secret_response(&raw.value)?;
+            sink.emit(&parsed, raw.request_id.as_deref())
         }
     }
 }
