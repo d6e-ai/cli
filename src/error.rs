@@ -22,8 +22,21 @@ pub enum CliError {
     #[error("D6E Auth response is missing a required header: {header}")]
     MissingApiHeader { header: &'static str },
 
-    #[error("the Auth Client secret could not be written; the server operation may have completed")]
+    #[error("D6E Auth returned an unexpected response body")]
+    ResponseDecode,
+
+    #[error("the one-time secret could not be written; the server operation may have completed")]
     SecretPersistence,
+
+    #[error(
+        "{}",
+        if *.saved_to_file {
+            "the server returned a one-time secret with an unexpected response shape; raw bytes were saved to the reserved --secret-output file"
+        } else {
+            "the server returned a one-time secret with an unexpected response shape; the server operation may have completed"
+        }
+    )]
+    SecretDecode { saved_to_file: bool },
 
     #[error("{message}")]
     Api {
@@ -50,11 +63,15 @@ impl CliError {
             Self::Api { status, .. } if status.as_u16() == 403 => 4,
             Self::Api { status, .. } if status.as_u16() == 404 => 5,
             Self::Api { status, .. } if status.as_u16() == 409 => 6,
-            Self::Api { .. } | Self::Transport(_) | Self::MissingApiHeader { .. } => 7,
+            Self::Api { .. }
+            | Self::Transport(_)
+            | Self::MissingApiHeader { .. }
+            | Self::ResponseDecode => 7,
             Self::Io(_)
             | Self::Serialization(_)
             | Self::CredentialStore
-            | Self::SecretPersistence => 8,
+            | Self::SecretPersistence
+            | Self::SecretDecode { .. } => 8,
         }
     }
 
@@ -65,8 +82,9 @@ impl CliError {
             Self::Authentication { .. } => "authentication_failed",
             Self::CredentialStore => "credential_store_error",
             Self::Transport(_) => "network_error",
-            Self::MissingApiHeader { .. } => "api_protocol_error",
+            Self::MissingApiHeader { .. } | Self::ResponseDecode => "api_protocol_error",
             Self::SecretPersistence => "secret_output_error",
+            Self::SecretDecode { .. } => "secret_decode_error",
             Self::Api { code, .. } => code,
             Self::Io(_) => "io_error",
             Self::Serialization(_) => "serialization_error",
@@ -82,7 +100,7 @@ impl CliError {
 
     pub fn retryable(&self) -> bool {
         match self {
-            Self::Transport(_) => true,
+            Self::Transport(error) => error.is_connect(),
             Self::Api { status, .. } => status.as_u16() == 429 || status.is_server_error(),
             _ => false,
         }

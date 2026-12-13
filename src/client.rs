@@ -1,10 +1,12 @@
 use std::time::Duration;
 
+use reqwest::header::HeaderValue;
 use reqwest::{Method, Response, StatusCode};
 use secrecy::{ExposeSecret, SecretString};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use url::Url;
+use zeroize::Zeroizing;
 
 use crate::error::CliError;
 
@@ -60,26 +62,25 @@ pub fn http_client() -> Result<reqwest::Client, CliError> {
     Ok(http)
 }
 
-pub async fn decode_response<T>(response: Response) -> Result<ApiResponse<T>, CliError>
-where
-    T: DeserializeOwned,
-{
+pub async fn decode_raw_response(
+    response: Response,
+) -> Result<ApiResponse<Zeroizing<Vec<u8>>>, CliError> {
     let status: StatusCode = response.status();
     let header_request_id: Option<String> = response
         .headers()
         .get("x-request-id")
-        .and_then(|value| value.to_str().ok())
+        .and_then(|value: &HeaderValue| value.to_str().ok())
         .map(ToOwned::to_owned);
     let etag: Option<String> = response
         .headers()
         .get("etag")
-        .and_then(|value| value.to_str().ok())
+        .and_then(|value: &HeaderValue| value.to_str().ok())
         .map(ToOwned::to_owned);
 
     if status.is_success() {
-        let value: T = response.json().await?;
+        let bytes: Zeroizing<Vec<u8>> = Zeroizing::new(response.bytes().await?.to_vec());
         return Ok(ApiResponse {
-            value,
+            value: bytes,
             request_id: header_request_id,
             etag,
         });
@@ -88,14 +89,14 @@ where
     let error_body: Option<ErrorResponse> = response.json().await.ok();
     let code: String = error_body
         .as_ref()
-        .and_then(|body| body.error.clone())
+        .and_then(|body: &ErrorResponse| body.error.clone())
         .unwrap_or_else(|| status.canonical_reason().unwrap_or("http_error").to_owned());
     let message: String = error_body
         .as_ref()
-        .and_then(|body| body.message.clone())
+        .and_then(|body: &ErrorResponse| body.message.clone())
         .unwrap_or_else(|| format!("D6E Auth returned HTTP {}", status.as_u16()));
     let request_id: Option<String> = error_body
-        .and_then(|body| body.request_id)
+        .and_then(|body: ErrorResponse| body.request_id)
         .or(header_request_id);
 
     Err(CliError::Api {
@@ -103,6 +104,19 @@ where
         code,
         message,
         request_id,
+    })
+}
+
+pub async fn decode_response<T>(response: Response) -> Result<ApiResponse<T>, CliError>
+where
+    T: DeserializeOwned,
+{
+    let raw: ApiResponse<Zeroizing<Vec<u8>>> = decode_raw_response(response).await?;
+    let value: T = serde_json::from_slice(&raw.value).map_err(|_| CliError::ResponseDecode)?;
+    Ok(ApiResponse {
+        value,
+        request_id: raw.request_id,
+        etag: raw.etag,
     })
 }
 
@@ -138,6 +152,28 @@ impl ApiClient {
         self.send(Method::POST, path, Some(body), None).await
     }
 
+    pub async fn post_raw<B>(
+        &self,
+        path: &str,
+        body: &B,
+    ) -> Result<ApiResponse<Zeroizing<Vec<u8>>>, CliError>
+    where
+        B: Serialize + ?Sized,
+    {
+        let response: Response = self
+            .build_request(Method::POST, path, Some(body), None)?
+            .send()
+            .await?;
+        decode_raw_response(response).await
+    }
+
+    pub async fn delete<T>(&self, path: &str) -> Result<ApiResponse<T>, CliError>
+    where
+        T: DeserializeOwned,
+    {
+        self.send::<(), T>(Method::DELETE, path, None, None).await
+    }
+
     pub async fn patch_if_match<B, T>(
         &self,
         path: &str,
@@ -151,16 +187,15 @@ impl ApiClient {
         self.send(Method::PATCH, path, Some(body), Some(etag)).await
     }
 
-    async fn send<B, T>(
+    fn build_request<B>(
         &self,
         method: Method,
         path: &str,
         body: Option<&B>,
         if_match: Option<&str>,
-    ) -> Result<ApiResponse<T>, CliError>
+    ) -> Result<reqwest::RequestBuilder, CliError>
     where
         B: Serialize + ?Sized,
-        T: DeserializeOwned,
     {
         let url: Url = self
             .auth_url
@@ -179,6 +214,21 @@ impl ApiClient {
         if let Some(value) = if_match {
             request = request.header(reqwest::header::IF_MATCH, value);
         }
+        Ok(request)
+    }
+
+    async fn send<B, T>(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<&B>,
+        if_match: Option<&str>,
+    ) -> Result<ApiResponse<T>, CliError>
+    where
+        B: Serialize + ?Sized,
+        T: DeserializeOwned,
+    {
+        let request: reqwest::RequestBuilder = self.build_request(method, path, body, if_match)?;
         decode_response(request.send().await?).await
     }
 }

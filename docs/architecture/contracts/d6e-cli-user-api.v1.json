@@ -98,6 +98,36 @@
       }
     },
     {
+      "operationId": "meDevices.list",
+      "method": "GET",
+      "path": "/me/devices",
+      "permission": "self",
+      "response": {
+        "status": 200,
+        "requiredFields": ["devices"],
+        "itemFields": [
+          "id",
+          "clientId",
+          "deviceName",
+          "createdAt",
+          "lastUsedAt",
+          "expiresAt"
+        ],
+        "containsSecret": false
+      }
+    },
+    {
+      "operationId": "meDevices.revoke",
+      "method": "DELETE",
+      "path": "/me/devices/{deviceId}",
+      "permission": "self",
+      "response": {
+        "status": 200,
+        "requiredFields": ["revoked", "id"],
+        "containsSecret": false
+      }
+    },
+    {
       "operationId": "organizations.list",
       "method": "GET",
       "path": "/organizations",
@@ -315,6 +345,580 @@
         "status": 200,
         "requiredFields": ["client", "clientId", "clientSecret"],
         "oneTimeSecretField": "clientSecret"
+      }
+    },
+    {
+      "operationId": "deployments.list",
+      "method": "GET",
+      "path": "/organizations/{organizationId}/deployments",
+      "permission": "member+",
+      "response": {
+        "status": 200,
+        "requiredFields": ["deployments"],
+        "containsSecret": false
+      }
+    },
+    {
+      "operationId": "deployments.get",
+      "method": "GET",
+      "path": "/organizations/{organizationId}/deployments/{deploymentId}",
+      "permission": "member+",
+      "response": {
+        "status": 200,
+        "requiredFields": ["deployment"],
+        "containsSecret": false
+      }
+    },
+    {
+      "operationId": "deployments.create",
+      "method": "POST",
+      "path": "/organizations/{organizationId}/deployments",
+      "permission": "owner_or_admin",
+      "request": {
+        "requiredFields": ["product", "name"],
+        "allowedFields": [
+          "product",
+          "mode",
+          "name",
+          "brand",
+          "publicOrigin",
+          "provisionAuthClient",
+          "botsEnrollmentToken",
+          "ssh"
+        ]
+      },
+      "response": {
+        "status": 201,
+        "requiredFields": ["deployment", "bootstrap", "authClient", "sshSetup"]
+      }
+    },
+    {
+      "operationId": "deployments.cancel",
+      "method": "DELETE",
+      "path": "/organizations/{organizationId}/deployments/{deploymentId}",
+      "permission": "owner_or_admin",
+      "response": {
+        "status": 200,
+        "requiredFields": ["deployment"],
+        "containsSecret": false
+      }
+    },
+    {
+      "operationId": "deployments.dispatch",
+      "method": "POST",
+      "path": "/organizations/{organizationId}/deployments/{deploymentId}/dispatch",
+      "permission": "owner_or_admin",
+      "request": {
+        "allowedFields": ["ephemeralPrivateKeyPem"]
+      },
+      "response": {
+        "status": 202,
+        "requiredFields": ["deployment"],
+        "containsSecret": false
+      }
+    },
+    {
+      "operationId": "serviceKeys.list",
+      "method": "GET",
+      "path": "/organizations/{organizationId}/service-keys",
+      "permission": "owner_or_admin",
+      "response": {
+        "status": 200,
+        "requiredFields": ["serviceKeys"],
+        "containsSecret": false
+      }
+    },
+    {
+      "operationId": "serviceKeys.create",
+      "method": "POST",
+      "path": "/organizations/{organizationId}/service-keys",
+      "permission": "owner_or_admin",
+      "request": {
+        "requiredFields": ["name", "scopes"],
+        "allowedFields": ["name", "scopes", "expiresAt", "expiresInDays"]
+      },
+      "response": {
+        "status": 201,
+        "requiredFields": ["serviceKey", "apiKey"],
+        "oneTimeSecretField": "apiKey"
+      }
+    },
+    {
+      "operationId": "serviceKeys.revoke",
+      "method": "DELETE",
+      "path": "/organizations/{organizationId}/service-keys/{keyId}",
+      "permission": "owner_or_admin",
+      "response": {
+        "status": 200,
+        "requiredFields": ["serviceKey"],
+        "containsSecret": false
+      }
+    },
+    {
+      "operationId": "franchiseServiceKeys.list",
+      "method": "GET",
+      "path": "/franchise/{franchiseId}/service-keys",
+      "permission": "franchise_owner_or_admin_or_platform_admin",
+      "response": {
+        "status": 200,
+        "requiredFields": ["serviceKeys"],
+        "containsSecret": false
+      }
+    },
+    {
+      "operationId": "franchiseServiceKeys.create",
+      "method": "POST",
+      "path": "/franchise/{franchiseId}/service-keys",
+      "permission": "franchise_owner_or_admin_or_platform_admin",
+      "request": {
+        "requiredFields": ["name", "scopes"],
+        "allowedFields": ["name", "scopes", "expiresAt", "expiresInDays"]
+      },
+      "response": {
+        "status": 201,
+        "requiredFields": ["serviceKey", "apiKey"],
+        "oneTimeSecretField": "apiKey"
+      }
+    },
+    {
+      "operationId": "franchiseServiceKeys.revoke",
+      "method": "DELETE",
+      "path": "/franchise/{franchiseId}/service-keys/{keyId}",
+      "permission": "franchise_owner_or_admin_or_platform_admin",
+      "response": {
+        "status": 200,
+        "requiredFields": ["serviceKey"],
+        "containsSecret": false
+      }
+    },
+    {
+      "operationId": "franchiseManagedOrganizations.list",
+      "method": "GET",
+      "path": "/franchise/{franchiseId}/managed-organizations",
+      "permission": "franchise_owner_or_admin_or_platform_admin",
+      "response": {
+        "status": 200,
+        "requiredFields": ["managedOrganizations"],
+        "containsSecret": false
+      }
+    },
+    {
+      "operationId": "franchiseManagedOrganizations.link",
+      "method": "POST",
+      "path": "/franchise/{franchiseId}/managed-organizations",
+      "permission": "franchise_owner_or_admin_or_platform_admin",
+      "request": {
+        "requiredFields": ["organizationId"],
+        "allowedFields": ["organizationId"]
+      },
+      "response": {
+        "status": 201,
+        "requiredFields": ["managedOrganization"],
+        "containsSecret": false
+      }
+    },
+    {
+      "operationId": "organizationBilling.get",
+      "method": "GET",
+      "path": "/organizations/{organizationId}/billing",
+      "permission": "owner_or_admin",
+      "response": {
+        "status": 200,
+        "requiredFields": [
+          "periodKey",
+          "running",
+          "estimate",
+          "invoice",
+          "seats",
+          "settings"
+        ]
+      }
+    },
+    {
+      "operationId": "organizationBillingSettings.get",
+      "method": "GET",
+      "path": "/organizations/{organizationId}/billing/settings",
+      "permission": "owner_or_admin",
+      "response": {
+        "status": 200,
+        "requiredFields": ["settings"]
+      }
+    },
+    {
+      "operationId": "organizationBillingSettings.patch",
+      "method": "PATCH",
+      "path": "/organizations/{organizationId}/billing/settings",
+      "permission": "owner_or_admin",
+      "request": {
+        "allowedFields": [
+          "botsOverageEnabled",
+          "botsUserLimitMicros",
+          "aiOverageEnabled",
+          "aiMonthlyLimitMicros"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "requiredFields": ["settings"]
+      }
+    },
+    {
+      "operationId": "organizationBillingMyBotsAllowance.get",
+      "method": "GET",
+      "path": "/organizations/{organizationId}/billing/my-bots-allowance",
+      "permission": "member_or_bots_seat",
+      "response": {
+        "status": 200,
+        "requiredFields": [
+          "periodKey",
+          "seat",
+          "excluded",
+          "allowanceMicros",
+          "usedMicros",
+          "reservedMicros",
+          "remainingMicros",
+          "overageEnabled",
+          "limitMicros",
+          "availableMicros",
+          "withinAllowance"
+        ]
+      }
+    },
+    {
+      "operationId": "organizationBillingResources.list",
+      "method": "GET",
+      "path": "/organizations/{organizationId}/billing/resources",
+      "permission": "owner_or_admin",
+      "response": {
+        "status": 200,
+        "requiredFields": ["resources"]
+      }
+    },
+    {
+      "operationId": "organizationInvoices.list",
+      "method": "GET",
+      "path": "/organizations/{organizationId}/invoices",
+      "permission": "owner_or_admin",
+      "response": {
+        "status": 200,
+        "requiredFields": ["invoices"]
+      }
+    },
+    {
+      "operationId": "organizationInvoices.pdf",
+      "method": "GET",
+      "path": "/organizations/{organizationId}/invoices/{invoiceId}/pdf",
+      "permission": "owner_or_admin",
+      "response": {
+        "status": 200,
+        "mediaType": "application/pdf"
+      }
+    },
+    {
+      "operationId": "adminBillingClose.create",
+      "method": "POST",
+      "path": "/admin/billing/close",
+      "permission": "platform_admin",
+      "request": {
+        "requiredFields": ["periodKey"],
+        "allowedFields": ["periodKey"]
+      },
+      "response": {
+        "status": 200,
+        "requiredFields": ["summary"]
+      }
+    },
+    {
+      "operationId": "adminBillingInvoices.list",
+      "method": "GET",
+      "path": "/admin/billing/invoices",
+      "permission": "platform_admin",
+      "response": {
+        "status": 200,
+        "requiredFields": ["month", "invoices"]
+      }
+    },
+    {
+      "operationId": "adminBillingInvoices.get",
+      "method": "GET",
+      "path": "/admin/billing/invoices/{invoiceId}",
+      "permission": "platform_admin",
+      "response": {
+        "status": 200,
+        "requiredFields": ["invoice"]
+      }
+    },
+    {
+      "operationId": "adminBillingInvoices.pdf",
+      "method": "GET",
+      "path": "/admin/billing/invoices/{invoiceId}/pdf",
+      "permission": "platform_admin",
+      "response": {
+        "status": 200,
+        "mediaType": "application/pdf"
+      }
+    },
+    {
+      "operationId": "adminBillingInvoices.issue",
+      "method": "POST",
+      "path": "/admin/billing/invoices/{invoiceId}/issue",
+      "permission": "platform_admin",
+      "response": {
+        "status": 200,
+        "requiredFields": ["number", "issueDate", "dueDate"]
+      }
+    },
+    {
+      "operationId": "adminBillingInvoices.send",
+      "method": "POST",
+      "path": "/admin/billing/invoices/{invoiceId}/send",
+      "permission": "platform_admin",
+      "request": {
+        "allowedFields": ["resend"]
+      },
+      "response": {
+        "status": 200,
+        "requiredFields": ["mode", "status"]
+      }
+    },
+    {
+      "operationId": "adminBillingInvoices.void",
+      "method": "POST",
+      "path": "/admin/billing/invoices/{invoiceId}/void",
+      "permission": "platform_admin",
+      "request": {
+        "requiredFields": ["reason"],
+        "allowedFields": ["reason"]
+      },
+      "response": {
+        "status": 200,
+        "requiredFields": ["ok"]
+      }
+    },
+    {
+      "operationId": "adminBillingInvoices.createCreditNote",
+      "method": "POST",
+      "path": "/admin/billing/invoices/{invoiceId}/credit-notes",
+      "permission": "platform_admin",
+      "request": {
+        "requiredFields": ["amountJpy", "reason", "requestId"],
+        "allowedFields": ["amountJpy", "reason", "requestId"]
+      },
+      "response": {
+        "status": 200,
+        "requiredFields": ["creditNoteId", "number", "replayed"]
+      }
+    },
+    {
+      "operationId": "adminBillingInvoices.recordPayment",
+      "method": "POST",
+      "path": "/admin/billing/invoices/{invoiceId}/payments",
+      "permission": "platform_admin",
+      "request": {
+        "requiredFields": ["amountJpy", "receivedOn", "reference"],
+        "allowedFields": ["amountJpy", "receivedOn", "reference", "note"]
+      },
+      "response": {
+        "status": 200,
+        "requiredFields": ["paymentId", "replayed", "status"]
+      }
+    },
+    {
+      "operationId": "adminBillingPayments.reverse",
+      "method": "POST",
+      "path": "/admin/billing/payments/{paymentId}/reverse",
+      "permission": "platform_admin",
+      "response": {
+        "status": 200,
+        "requiredFields": ["status"]
+      }
+    },
+    {
+      "operationId": "adminBillingRates.get",
+      "method": "GET",
+      "path": "/admin/billing/rates",
+      "permission": "platform_admin",
+      "response": {
+        "status": 200,
+        "requiredFields": ["rates"]
+      }
+    },
+    {
+      "operationId": "adminBillingRates.update",
+      "method": "PUT",
+      "path": "/admin/billing/rates",
+      "permission": "platform_admin",
+      "response": {
+        "status": 200,
+        "requiredFields": ["rates"]
+      }
+    },
+    {
+      "operationId": "adminBillingIssuer.get",
+      "method": "GET",
+      "path": "/admin/billing/issuer",
+      "permission": "platform_admin",
+      "response": {
+        "status": 200,
+        "requiredFields": ["issuer"]
+      }
+    },
+    {
+      "operationId": "adminBillingIssuer.update",
+      "method": "PUT",
+      "path": "/admin/billing/issuer",
+      "permission": "platform_admin",
+      "response": {
+        "status": 200,
+        "requiredFields": ["issuer"]
+      }
+    },
+    {
+      "operationId": "adminBillingResources.list",
+      "method": "GET",
+      "path": "/admin/billing/resources",
+      "permission": "platform_admin",
+      "response": {
+        "status": 200,
+        "requiredFields": ["resources"]
+      }
+    },
+    {
+      "operationId": "adminBillingResources.sync",
+      "method": "POST",
+      "path": "/admin/billing/resources",
+      "permission": "platform_admin",
+      "response": {
+        "status": 200,
+        "requiredFields": ["added"]
+      }
+    },
+    {
+      "operationId": "adminBillingResources.patch",
+      "method": "PATCH",
+      "path": "/admin/billing/resources/{resourceId}",
+      "permission": "platform_admin",
+      "request": {
+        "allowedFields": ["monthlyFeeJpy", "activeTo"]
+      },
+      "response": {
+        "status": 200,
+        "requiredFields": ["resource"]
+      }
+    },
+    {
+      "operationId": "adminBillingExclusions.list",
+      "method": "GET",
+      "path": "/admin/billing/exclusions",
+      "permission": "platform_admin",
+      "response": {
+        "status": 200,
+        "requiredFields": ["exclusions"]
+      }
+    },
+    {
+      "operationId": "adminBillingExclusions.create",
+      "method": "POST",
+      "path": "/admin/billing/exclusions",
+      "permission": "platform_admin",
+      "request": {
+        "allowedFields": ["email", "userId", "reason"]
+      },
+      "response": {
+        "status": 200,
+        "requiredFields": ["exclusion"]
+      }
+    },
+    {
+      "operationId": "adminBillingExclusions.delete",
+      "method": "DELETE",
+      "path": "/admin/billing/exclusions/{userId}",
+      "permission": "platform_admin",
+      "response": {
+        "status": 200,
+        "requiredFields": ["ok"]
+      }
+    },
+    {
+      "operationId": "adminBillingInstanceExclusions.list",
+      "method": "GET",
+      "path": "/admin/billing/instance-exclusions",
+      "permission": "platform_admin",
+      "response": {
+        "status": 200,
+        "requiredFields": ["exclusions"]
+      }
+    },
+    {
+      "operationId": "adminBillingInstanceExclusions.create",
+      "method": "POST",
+      "path": "/admin/billing/instance-exclusions",
+      "permission": "platform_admin",
+      "request": {
+        "requiredFields": ["instanceId"],
+        "allowedFields": ["instanceId", "reason"]
+      },
+      "response": {
+        "status": 200,
+        "requiredFields": ["exclusion"]
+      }
+    },
+    {
+      "operationId": "adminBillingInstanceExclusions.delete",
+      "method": "DELETE",
+      "path": "/admin/billing/instance-exclusions/{instanceId}",
+      "permission": "platform_admin",
+      "response": {
+        "status": 200,
+        "requiredFields": ["ok"]
+      }
+    },
+    {
+      "operationId": "adminBillingBotsHosts.list",
+      "method": "GET",
+      "path": "/admin/billing/bots-hosts",
+      "permission": "platform_admin",
+      "response": {
+        "status": 200,
+        "requiredFields": ["hosts"]
+      }
+    },
+    {
+      "operationId": "adminBillingBotsHosts.register",
+      "method": "POST",
+      "path": "/admin/billing/bots-hosts",
+      "permission": "platform_admin",
+      "request": {
+        "requiredFields": ["hostId", "organizationId", "displayName"],
+        "allowedFields": ["hostId", "organizationId", "displayName"]
+      },
+      "response": {
+        "status": 200,
+        "requiredFields": ["result"]
+      }
+    },
+    {
+      "operationId": "adminBillingOrganizations.list",
+      "method": "GET",
+      "path": "/admin/billing/organizations",
+      "permission": "platform_admin",
+      "response": {
+        "status": 200,
+        "requiredFields": ["organizations"]
+      }
+    },
+    {
+      "operationId": "adminBillingOrganizations.patch",
+      "method": "PATCH",
+      "path": "/admin/billing/organizations/{organizationId}",
+      "permission": "platform_admin",
+      "request": {
+        "requiredFields": ["billingSuspended"],
+        "allowedFields": ["billingSuspended"]
+      },
+      "response": {
+        "status": 200,
+        "requiredFields": ["settings"]
       }
     }
   ],

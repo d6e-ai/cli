@@ -1,14 +1,18 @@
 mod auth;
 mod auth_client;
+mod billing;
 mod cli;
 mod client;
 #[cfg(test)]
 mod contract;
+mod deployment;
 mod error;
+mod franchise;
 mod organization;
 mod output;
 mod personal;
 mod secret_output;
+mod service_key;
 mod token_store;
 
 use std::process::ExitCode;
@@ -39,5 +43,6 @@ async fn run(cli: Cli, store: &dyn token_store::TokenStore) -> Result<(), CliErr
         Command::Auth(args) => auth::run(&auth_url, store, args.command).await,
         Command::Personal(args) => personal::run(&auth_url, store, args.command).await,
         Command::Organization(args) => organization::run(&auth_url, store, args.command).await,
+        Command::Franchise(args) => franchise::run(&auth_url, store, args.command).await,
     }
 }
