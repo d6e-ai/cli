@@ -20,6 +20,85 @@ use crate::token_store::TokenStore;
 const CLIENT_ID: &str = "d6e-cli";
 const CALLBACK_TIMEOUT: Duration = Duration::from_secs(180);
 const MAX_CALLBACK_BYTES: usize = 8192;
+const MAX_DEVICE_NAME_CHARS: usize = 120;
+
+fn sanitize_device_name(raw: &str) -> Option<String> {
+    let cleaned: String = raw
+        .chars()
+        .map(|ch: char| if ch.is_control() { ' ' } else { ch })
+        .collect::<String>();
+    let collapsed: String = cleaned.split_whitespace().collect::<Vec<&str>>().join(" ");
+    let without_local: &str = collapsed
+        .trim()
+        .strip_suffix(".local")
+        .unwrap_or(collapsed.trim());
+    if without_local.is_empty() {
+        return None;
+    }
+    let capped: String = without_local
+        .chars()
+        .take(MAX_DEVICE_NAME_CHARS)
+        .collect::<String>();
+    let trimmed: &str = capped.trim_end();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_owned())
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn resolve_device_name() -> Option<String> {
+    for path in ["/proc/sys/kernel/hostname", "/etc/hostname"] {
+        if let Ok(content) = std::fs::read_to_string(path)
+            && let Some(name) = sanitize_device_name(&content)
+        {
+            return Some(name);
+        }
+    }
+    std::env::var("HOSTNAME")
+        .ok()
+        .and_then(|value: String| sanitize_device_name(&value))
+}
+
+#[cfg(target_os = "macos")]
+fn resolve_device_name() -> Option<String> {
+    let candidates: [(&str, &[&str]); 2] = [
+        ("scutil", &["--get", "ComputerName"]),
+        ("hostname", &["-s"]),
+    ];
+    for (program, args) in candidates {
+        if let Ok(output) = std::process::Command::new(program).args(args).output()
+            && output.status.success()
+            && let Ok(text) = String::from_utf8(output.stdout)
+            && let Some(name) = sanitize_device_name(&text)
+        {
+            return Some(name);
+        }
+    }
+    std::env::var("HOSTNAME")
+        .ok()
+        .and_then(|value: String| sanitize_device_name(&value))
+}
+
+#[cfg(windows)]
+fn resolve_device_name() -> Option<String> {
+    for key in ["COMPUTERNAME", "HOSTNAME"] {
+        if let Ok(value) = std::env::var(key)
+            && let Some(name) = sanitize_device_name(&value)
+        {
+            return Some(name);
+        }
+    }
+    None
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+fn resolve_device_name() -> Option<String> {
+    std::env::var("HOSTNAME")
+        .ok()
+        .and_then(|value: String| sanitize_device_name(&value))
+}
 
 #[derive(Deserialize)]
 struct TokenResponse {
@@ -107,13 +186,34 @@ async fn exchange_code(
             .map_err(|_| CliError::InvalidInput {
                 message: "could not construct token URL".to_owned(),
             })?;
-    let body = serde_json::json!({
-        "grant_type": "authorization_code",
-        "client_id": CLIENT_ID,
-        "code": code.expose_secret(),
-        "code_verifier": verifier.expose_secret(),
-        "redirect_uri": redirect_uri.as_str(),
-    });
+    let mut body_map: serde_json::Map<String, serde_json::Value> = serde_json::Map::new();
+    body_map.insert(
+        "grant_type".to_owned(),
+        serde_json::Value::String("authorization_code".to_owned()),
+    );
+    body_map.insert(
+        "client_id".to_owned(),
+        serde_json::Value::String(CLIENT_ID.to_owned()),
+    );
+    body_map.insert(
+        "code".to_owned(),
+        serde_json::Value::String(code.expose_secret().to_owned()),
+    );
+    body_map.insert(
+        "code_verifier".to_owned(),
+        serde_json::Value::String(verifier.expose_secret().to_owned()),
+    );
+    body_map.insert(
+        "redirect_uri".to_owned(),
+        serde_json::Value::String(redirect_uri.as_str().to_owned()),
+    );
+    if let Some(device_name) = resolve_device_name() {
+        body_map.insert(
+            "device_name".to_owned(),
+            serde_json::Value::String(device_name),
+        );
+    }
+    let body: serde_json::Value = serde_json::Value::Object(body_map);
     let response: reqwest::Response = http_client()?.post(token_url).json(&body).send().await?;
     let decoded: ApiResponse<TokenResponse> = decode_response(response).await?;
     validate_token_response(&decoded.value)?;
@@ -127,11 +227,26 @@ async fn refresh(auth_url: &Url, refresh_token: &SecretString) -> Result<TokenRe
             .map_err(|_| CliError::InvalidInput {
                 message: "could not construct token URL".to_owned(),
             })?;
-    let body = serde_json::json!({
-        "grant_type": "refresh_token",
-        "client_id": CLIENT_ID,
-        "refresh_token": refresh_token.expose_secret(),
-    });
+    let mut body_map: serde_json::Map<String, serde_json::Value> = serde_json::Map::new();
+    body_map.insert(
+        "grant_type".to_owned(),
+        serde_json::Value::String("refresh_token".to_owned()),
+    );
+    body_map.insert(
+        "client_id".to_owned(),
+        serde_json::Value::String(CLIENT_ID.to_owned()),
+    );
+    body_map.insert(
+        "refresh_token".to_owned(),
+        serde_json::Value::String(refresh_token.expose_secret().to_owned()),
+    );
+    if let Some(device_name) = resolve_device_name() {
+        body_map.insert(
+            "device_name".to_owned(),
+            serde_json::Value::String(device_name),
+        );
+    }
+    let body: serde_json::Value = serde_json::Value::Object(body_map);
     let response: reqwest::Response = http_client()?.post(token_url).json(&body).send().await?;
     let decoded: ApiResponse<TokenResponse> = decode_response(response).await?;
     validate_token_response(&decoded.value)?;
@@ -408,7 +523,7 @@ mod tests {
 
     use super::{
         AuthAttempt, CallbackResult, access_token_from_store, exchange_code, finish_login,
-        parse_callback, wait_for_callback,
+        parse_callback, resolve_device_name, sanitize_device_name, wait_for_callback,
     };
     use crate::error::CliError;
     use crate::token_store::TokenStore;
@@ -511,6 +626,11 @@ mod tests {
                     assert!(text.contains("\"code_verifier\":\"test-verifier\""));
                     assert!(text.contains("http://127.0.0.1:49152/callback"));
                     assert!(!text.contains("client_secret"));
+                    if let Some(expected_name) = resolve_device_name() {
+                        let expected_field: String =
+                            serde_json::to_string(&expected_name).expect("serialize device_name");
+                        assert!(text.contains(&format!("\"device_name\":{expected_field}")));
+                    }
                     break;
                 }
             }
@@ -556,6 +676,11 @@ mod tests {
                     assert!(text.starts_with("POST /api/v1/auth/token HTTP/1.1"));
                     assert!(text.contains("\"client_id\":\"d6e-cli\""));
                     assert!(!text.contains("client_secret"));
+                    if let Some(expected_name) = resolve_device_name() {
+                        let expected_field: String =
+                            serde_json::to_string(&expected_name).expect("serialize device_name");
+                        assert!(text.contains(&format!("\"device_name\":{expected_field}")));
+                    }
                     break;
                 }
             }
@@ -579,6 +704,24 @@ mod tests {
             store.0.lock().expect("memory store lock").as_deref(),
             Some("new-refresh")
         );
+    }
+
+    #[test]
+    fn sanitize_device_name_strips_control_chars_local_suffix_and_caps_length() {
+        assert_eq!(
+            sanitize_device_name("  yu-archlinux\n"),
+            Some("yu-archlinux".to_owned())
+        );
+        assert_eq!(
+            sanitize_device_name("Yu-MacBook.local\r\n"),
+            Some("Yu-MacBook".to_owned())
+        );
+        assert_eq!(sanitize_device_name(" \t\n "), None);
+        assert_eq!(sanitize_device_name(".local"), None);
+
+        let long_name: String = "a".repeat(200);
+        let sanitized: Option<String> = sanitize_device_name(&long_name);
+        assert_eq!(sanitized.as_deref().map(str::len), Some(120));
     }
 
     #[tokio::test]
